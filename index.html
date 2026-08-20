@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sixty Seconds (prompted)</title>
+<style>
+:root{
+  --ink:#0D1124;
+  --ink-2:#161B33;
+  --bone:#E8E9F2;
+  --bone-dim:#9BA0B8;
+  --bone-faint:#5F6480;
+  --amber:#E9AE4A;
+  --line:#2A3050;
+
+  --left:#E0685C;
+  --typed:#E8C860;
+  --scrolled:#E89A5C;
+  --moved:#7B82A0;
+
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  background:var(--ink);color:var(--bone);
+  font-family:var(--serif);overflow:hidden;position:relative;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.25;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px);
+  background-size:100% 44px;
+  -webkit-mask-image:radial-gradient(ellipse at 50% 50%,#000 20%,transparent 78%);
+  mask-image:radial-gradient(ellipse at 50% 50%,#000 20%,transparent 78%);
+  transition:opacity 1.2s ease;
+}
+body.running::before{opacity:.06}
+
+#stage{position:relative;height:100%;width:100%}
+.screen{
+  position:absolute;inset:0;display:none;flex-direction:column;
+  padding:clamp(18px,4vw,40px);opacity:0;transition:opacity .6s ease;
+}
+.screen.on{display:flex;opacity:1}
+.screen.leaving{opacity:0}
+
+.eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--bone-faint)}
+h1{font-weight:400;font-size:clamp(26px,5.4vw,40px);line-height:1.18;letter-spacing:-.01em;margin-top:14px}
+p.lede{font-size:clamp(15px,2.4vw,17px);line-height:1.62;color:var(--bone-dim);max-width:46ch;margin-top:14px}
+
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+.btn{
+  font-family:var(--mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;
+  padding:14px 26px;border:1px solid var(--amber);color:var(--amber);border-radius:2px;
+  transition:background .25s,color .25s;align-self:flex-start;
+}
+.btn:hover,.btn:focus-visible{background:var(--amber);color:var(--ink)}
+:focus-visible{outline:1px solid var(--amber);outline-offset:3px}
+.foot{margin-top:auto;padding-top:22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+/* ---- settle ---- */
+#settle{align-items:center;justify-content:center;text-align:center}
+#settleLine{
+  font-family:var(--serif);font-size:clamp(23px,5vw,36px);line-height:1.34;max-width:18ch;
+  opacity:0;transform:translateY(7px);transition:opacity .9s ease,transform .9s ease;
+}
+#settleLine.in{opacity:1;transform:none}
+
+/* ---- the minute ---- */
+#minute{align-items:center;justify-content:center;text-align:center}
+#counter{
+  font-family:var(--mono);font-size:clamp(46px,13vw,86px);font-weight:200;
+  letter-spacing:.04em;color:var(--bone-dim);
+  font-variant-numeric:tabular-nums;
+  transition:color 1.4s ease;
+}
+#instruction{transition:opacity .7s;
+  font-family:var(--mono);font-size:11px;letter-spacing:.38em;text-transform:uppercase;
+  color:var(--bone-faint);margin-top:26px;
+}
+
+/* ---- replay ---- */
+#track{
+  position:relative;height:104px;margin:26px 0 4px;flex:0 0 auto;
+  border-bottom:1px solid var(--line);
+}
+.tick{position:absolute;bottom:0;width:1px;height:8px;background:var(--line)}
+.ticklabel{
+  position:absolute;bottom:-20px;transform:translateX(-50%);
+  font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--bone-faint);
+  font-variant-numeric:tabular-nums;
+}
+.mark{
+  position:absolute;bottom:0;width:2px;height:0;border-radius:1px;
+  transform:translateX(-50%);transition:height .45s cubic-bezier(.2,1,.3,1);
+}
+.mark::after{
+  content:"";position:absolute;left:50%;top:-4px;width:5px;height:5px;border-radius:50%;
+  transform:translateX(-50%) scale(0);background:inherit;transition:transform .4s .1s cubic-bezier(.2,1.6,.4,1);
+}
+.mark.lit::after{transform:translateX(-50%) scale(1)}
+#playhead{
+  position:absolute;bottom:0;top:6px;width:1px;
+  background:linear-gradient(180deg,transparent,rgba(233,174,74,.6));
+  opacity:0;
+}
+#playhead.on{opacity:1}
+
+#log{
+  flex:1;min-height:0;overflow-y:auto;margin-top:30px;
+  font-family:var(--mono);font-size:11.5px;line-height:2.1;letter-spacing:.05em;
+  -webkit-overflow-scrolling:touch;
+}
+.row{display:flex;gap:12px;align-items:baseline;opacity:0;transform:translateY(4px);transition:opacity .4s,transform .4s}
+.row.in{opacity:1;transform:none}
+.row .t{color:var(--bone-faint);font-variant-numeric:tabular-nums;min-width:44px}
+.row .d{width:6px;height:6px;border-radius:50%;flex:0 0 auto;position:relative;top:-1px}
+.row .w{color:var(--bone-dim)}
+
+#verdict{
+  margin-top:20px;font-family:var(--serif);font-size:clamp(16px,2.6vw,19px);
+  line-height:1.6;color:var(--bone);max-width:44ch;
+  opacity:0;transition:opacity .8s;
+}
+#verdict.in{opacity:1}
+#verdict small{
+  display:block;margin-top:12px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--bone-faint);
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{transition-duration:.15s!important}
+}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   SIXTY SECONDS
+   Lesson hook. A blank minute, measured.
+   Everything stays in this browser. Only a count is handed on.
+   ============================================================ */
+
+const CONFIG = {
+  seconds: 60,
+
+  // one mark per type per cooldown, so a single gesture is one event
+  cooldownMs: { left:1500, scrolled:1100, typed:900, moved:1800 },
+  // cumulative pointer travel before movement counts as leaving the thing
+  moveThresholdPx: 140,
+
+  events: {
+    left:     { word:"left this tab",   colour:"var(--left)",     height:74 },
+    typed:    { word:"pressed a key",   colour:"var(--typed)",    height:56 },
+    scrolled: { word:"scrolled",        colour:"var(--scrolled)", height:40 },
+    moved:    { word:"moved the mouse", colour:"var(--moved)",    height:26 }
+  },
+
+  handoffKey: "kula.sixtySeconds.departures",
+
+  // Shown one line at a time before the counter starts. This is the setup:
+  // it gives attention somewhere to be, so that leaving is leaving something.
+  settle: [
+    { text:"Sit however you are already sitting.",        secs:5 },
+    { text:"Notice your feet on the floor.",              secs:6 },
+    { text:"Now find your breathing, and stay with it.",  secs:6 }
+  ],
+
+  // Optional lines during the minute, replacing the anchor line as they arrive.
+  // Empty by default: the settle sequence already does this work, and prompts
+  // mid minute keep pulling attention back for the person instead of letting
+  // them find out whether they can hold it themselves.
+  prompts: [
+    { at:18, text:"still with the breathing" },
+    { at:34, text:"notice your feet on the floor again" },
+    { at:48, text:"back to the breathing" }
+  ],
+
+  copy: {
+    entryEyebrow: "Before anything else",
+    entryTitle: "Sixty seconds",
+    entryBody: [
+      "One screen. One minute. One thing to hold your attention on, and nothing else.",
+      "Do not scroll ahead and do not switch tabs. When the minute is up you will see what actually happened. Nothing you do here leaves your browser."
+    ],
+    entryCta: "Start the minute",
+
+    settleSkip: "Skip the setup",
+    instruction: "stay with your breathing",
+
+    replayEyebrow: "The minute, played back",
+    replayTitle: "Here is where you went",
+
+    verdictSome: "That is not a failure. That is the baseline.",
+    verdictSomeSub: "every mark is a moment your attention left without asking you",
+
+    verdictNone: "Nothing crossed the line into your hands.",
+    verdictNoneSub: "that does not mean your mind stayed still, only that it did not reach the keyboard",
+
+    cta: "Carry on"
+  }
+};
+
+const S = { events:[], t0:0, done:false };
+
+/* ---------- dom helper ---------- */
+function el(tag, attrs, kids){
+  const n = document.createElement(tag);
+  if (attrs) for (const k in attrs){
+    if (k === "class") n.className = attrs[k];
+    else if (k === "html") n.innerHTML = attrs[k];
+    else if (k === "text") n.textContent = attrs[k];
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), attrs[k]);
+    else n.setAttribute(k, attrs[k]);
+  }
+  (kids||[]).forEach(c => n.appendChild(c));
+  return n;
+}
+const stage = document.getElementById("stage");
+function show(node){
+  const old = stage.querySelector(".screen.on");
+  if (old){ old.classList.add("leaving"); setTimeout(()=>old.remove(), 600); }
+  node.classList.add("screen");
+  stage.appendChild(node);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>node.classList.add("on")));
+  return node;
+}
+function clock(ms){
+  const s = Math.max(0, Math.floor(ms/1000));
+  return Math.floor(s/60) + ":" + String(s%60).padStart(2,"0");
+}
+
+/* ============================================================
+   ENTRY
+   ============================================================ */
+function screenEntry(){
+  const c = CONFIG.copy;
+  const s = el("div");
+  s.appendChild(el("p",{class:"eyebrow",text:c.entryEyebrow}));
+  s.appendChild(el("h1",{text:c.entryTitle}));
+  c.entryBody.forEach(t => s.appendChild(el("p",{class:"lede",text:t})));
+  s.appendChild(el("div",{class:"foot"},[
+    el("button",{class:"btn",text:c.entryCta,onclick:screenSettle})
+  ]));
+  show(s);
+}
+
+/* ============================================================
+   SETTLE
+   Nothing is measured yet. This only gives attention somewhere
+   to be, so that leaving later is leaving something.
+   ============================================================ */
+function screenSettle(){
+  const lines = CONFIG.settle || [];
+  if (!lines.length) return screenMinute();
+
+  const s = el("div",{id:"settle"});
+  const line = el("div",{id:"settleLine"});
+  s.appendChild(line);
+  s.appendChild(el("div",{class:"foot"},[
+    el("button",{class:"btn-quiet",text:CONFIG.copy.settleSkip,onclick:()=>{stopped=true;screenMinute();}})
+  ]));
+  show(s);
+  document.body.classList.add("running");
+
+  let stopped = false, i = 0;
+  (function step(){
+    if (stopped) return;
+    if (i >= lines.length){ return setTimeout(()=>{ if(!stopped) screenMinute(); }, 900); }
+    const L = lines[i++];
+    line.textContent = L.text;
+    line.classList.add("in");
+    setTimeout(()=>{
+      if (stopped) return;
+      line.classList.remove("in");
+      setTimeout(step, 800);
+    }, L.secs*1000);
+  })();
+}
+
+/* ============================================================
+   THE MINUTE
+   Blank. A counter. Nothing to do, and that is the whole test.
+   ============================================================ */
+function screenMinute(){
+  const s = el("div",{id:"minute"});
+  const counter = el("div",{id:"counter",text:"0:00"});
+  const instr = el("div",{id:"instruction",text:CONFIG.copy.instruction});
+  s.appendChild(counter);
+  s.appendChild(instr);
+  show(s);
+  document.body.classList.add("running");
+
+  S.t0 = Date.now();
+  const total = CONFIG.seconds * 1000;
+  const last = { left:0, scrolled:0, typed:0, moved:0 };
+  let travel = 0, lastX = null, lastY = null;
+
+  function mark(kind){
+    if (S.done) return;
+    const now = Date.now();
+    if (now - last[kind] < CONFIG.cooldownMs[kind]) return;
+    last[kind] = now;
+    const at = now - S.t0;
+    if (at < 250 || at > total) return;
+    S.events.push({ at:at, kind:kind });
+  }
+
+  const onHidden = () => { if (document.hidden) mark("left"); };
+  const onBlur   = () => mark("left");
+  const onKey    = () => mark("typed");
+  const onScroll = () => mark("scrolled");
+  const onMove = (e) => {
+    const x = e.clientX, y = e.clientY;
+    if (lastX !== null){
+      travel += Math.hypot(x-lastX, y-lastY);
+      if (travel > CONFIG.moveThresholdPx){ travel = 0; mark("moved"); }
+    }
+    lastX = x; lastY = y;
+  };
+
+  document.addEventListener("visibilitychange", onHidden);
+  window.addEventListener("blur", onBlur);
+  window.addEventListener("keydown", onKey);
+  window.addEventListener("wheel", onScroll, {passive:true});
+  window.addEventListener("touchmove", onScroll, {passive:true});
+  window.addEventListener("pointermove", onMove, {passive:true});
+
+  function teardown(){
+    document.removeEventListener("visibilitychange", onHidden);
+    window.removeEventListener("blur", onBlur);
+    window.removeEventListener("keydown", onKey);
+    window.removeEventListener("wheel", onScroll);
+    window.removeEventListener("touchmove", onScroll);
+    window.removeEventListener("pointermove", onMove);
+  }
+
+  const prompts = (CONFIG.prompts||[]).slice().sort((a,b)=>a.at-b.at);
+  let nextPrompt = 0;
+
+  (function tick(){
+    if (S.done) return;
+    const elapsed = Date.now() - S.t0;   // wall clock, so leaving does not pause it
+    counter.textContent = clock(elapsed);
+
+    while (nextPrompt < prompts.length && elapsed >= prompts[nextPrompt].at*1000){
+      instr.style.opacity = "0";
+      const words = prompts[nextPrompt].text;
+      setTimeout(()=>{ instr.textContent = words; instr.style.opacity = "1"; }, 700);
+      nextPrompt++;
+    }
+
+    if (elapsed >= total){
+      S.done = true;
+      counter.textContent = clock(total);
+      counter.style.color = "var(--amber)";
+      teardown();
+      document.body.classList.remove("running");
+      setTimeout(screenReplay, 1100);
+      return;
+    }
+    requestAnimationFrame(tick);
+  })();
+}
+
+/* ============================================================
+   REPLAY
+   A playhead sweeps the minute and drops each mark as it passes.
+   ============================================================ */
+function screenReplay(){
+  const c = CONFIG.copy;
+  const total = CONFIG.seconds * 1000;
+
+  const s = el("div");
+  s.appendChild(el("p",{class:"eyebrow",text:c.replayEyebrow}));
+  s.appendChild(el("h1",{text:c.replayTitle}));
+
+  const track = el("div",{id:"track"});
+  for (let t=0; t<=CONFIG.seconds; t+=10){
+    const pct = (t/CONFIG.seconds)*100;
+    track.appendChild(el("div",{class:"tick",style:"left:"+pct+"%"}));
+    track.appendChild(el("div",{class:"ticklabel",style:"left:"+pct+"%",text:clock(t*1000)}));
+  }
+  const playhead = el("div",{id:"playhead"});
+  track.appendChild(playhead);
+
+  const markEls = S.events.map(ev => {
+    const m = el("div",{class:"mark",style:
+      "left:"+((ev.at/total)*100)+"%;background:"+CONFIG.events[ev.kind].colour});
+    track.appendChild(m);
+    return m;
+  });
+  s.appendChild(track);
+
+  const log = el("div",{id:"log"});
+  const rowEls = S.events.map(ev => {
+    const r = el("div",{class:"row"});
+    r.appendChild(el("span",{class:"t",text:clock(ev.at)}));
+    r.appendChild(el("span",{class:"d",style:"background:"+CONFIG.events[ev.kind].colour}));
+    r.appendChild(el("span",{class:"w",text:CONFIG.events[ev.kind].word}));
+    log.appendChild(r);
+    return r;
+  });
+  s.appendChild(log);
+
+  const none = S.events.length === 0;
+  const verdict = el("div",{id:"verdict"});
+  verdict.appendChild(document.createTextNode(none ? c.verdictNone : c.verdictSome));
+  verdict.appendChild(el("small",{text: none ? c.verdictNoneSub : c.verdictSomeSub}));
+  s.appendChild(verdict);
+
+  s.appendChild(el("div",{class:"foot"},[
+    el("button",{class:"btn",text:c.cta,onclick:close})
+  ]));
+  show(s);
+
+  handoff();
+
+  // sweep
+  const SWEEP = 3200;
+  const start = performance.now();
+  playhead.classList.add("on");
+  let next = 0;
+  (function sweep(now){
+    const p = Math.min(1, (now-start)/SWEEP);
+    playhead.style.left = (p*100) + "%";
+    while (next < S.events.length && (S.events[next].at/total) <= p){
+      markEls[next].style.height = CONFIG.events[S.events[next].kind].height + "px";
+      markEls[next].classList.add("lit");
+      rowEls[next].classList.add("in");
+      next++;
+    }
+    if (p < 1) return requestAnimationFrame(sweep);
+    playhead.classList.remove("on");
+    setTimeout(()=>verdict.classList.add("in"), 350);
+  })(start);
+}
+
+/* ============================================================
+   HANDOFF
+   Slide 20 needs this count. Three routes so it survives
+   whatever the platform does or does not support.
+   ============================================================ */
+function handoff(){
+  const n = S.events.length;
+  try{ localStorage.setItem(CONFIG.handoffKey, String(n)); }catch(e){}
+  try{ sessionStorage.setItem(CONFIG.handoffKey, String(n)); }catch(e){}
+  try{
+    parent.postMessage({ type:"KULA_BASELINE", departures:n }, "*");
+    parent.postMessage({
+      type:"KULA_ACTIVITY_COMPLETE",
+      activity:"sixty-seconds",
+      payload:{
+        departures:n,
+        breakdown:S.events.reduce((a,e)=>{a[e.kind]=(a[e.kind]||0)+1;return a;},{}),
+        firstAtMs: S.events.length ? S.events[0].at : null,
+        seconds: CONFIG.seconds
+      }
+    }, "*");
+  }catch(e){}
+}
+
+function close(){
+  try{ parent.postMessage({type:"KULA_ACTIVITY_CLOSE", activity:"sixty-seconds"}, "*"); }catch(e){}
+  const s = el("div");
+  s.appendChild(el("p",{class:"lede",text:"Move on whenever you are ready."}));
+  show(s);
+}
+
+screenEntry();
+</script>
+</body>
+</html>
